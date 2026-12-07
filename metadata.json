@@ -1,0 +1,6 @@
+{
+  "name": "SISTA ROMBEL — Sistem Ujian & Manajemen Sekolah",
+  "description": "Sistem Informasi Manajemen Pendidikan Terpadu dan Ujian Online Berbasis Komputer",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><?= cfg.app_name || 'SISTA ROMBEL' ?></title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; background: #f8fafc; color: #0f172a; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="min-h-screen">
+
+<!-- ==================== 1. LOGIN VIEW ==================== -->
+<div id="view-login" class="min-h-screen flex items-center justify-center p-4 bg-slate-950 relative overflow-hidden">
+  <img src="<?= cfg.app_background || '' ?>" alt="Latar" class="absolute inset-0 w-full h-full object-cover opacity-30">
+  <div class="relative z-10 max-w-md w-full bg-white rounded-3xl p-7 shadow-2xl border border-slate-200">
+    <div class="flex items-center gap-3 mb-6">
+      <img src="<?= cfg.app_logo || '' ?>" alt="Logo" class="w-12 h-12 rounded-xl object-cover border border-slate-200">
+      <div>
+        <h1 class="text-lg font-extrabold text-slate-900"><?= cfg.app_name || 'SISTA ROMBEL' ?></h1>
+        <p class="text-xs text-slate-500"><?= cfg.app_subtitle || 'Sistem Ujian & Manajemen Sekolah' ?></p>
+      </div>
+    </div>
+
+    <form onsubmit="handleLogin(event)" class="space-y-4 text-xs">
+      <div>
+        <label class="block font-semibold text-slate-700 mb-1">ID Pengguna</label>
+        <input id="login-uid" type="text" required placeholder="Contoh: ADM-001 / GURU-01 / SIS-001"
+               class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl">
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-700 mb-1">Password</label>
+        <input id="login-pass" type="password" required placeholder="Password"
+               class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl">
+      </div>
+      <label class="flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
+        <input id="login-is-admin" type="checkbox" onchange="document.getElementById('pin-wrap').style.display = this.checked ? 'none' : 'block'">
+        Login sebagai Admin / Guru (tanpa PIN)
+      </label>
+      <div id="pin-wrap">
+        <label class="block font-semibold text-slate-700 mb-1">PIN Sesi Ujian (Wajib bagi Siswa)</label>
+        <input id="login-pin" type="text" placeholder="Masukkan PIN Ujian"
+               class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl font-mono">
+      </div>
+      <button type="submit" id="btn-login"
+              class="w-full py-2.5 bg-blue-700 hover:bg-blue-800 text-white font-bold rounded-xl">
+        Masuk ke Sistem
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- ==================== 2. STUDENT CBT VIEW ==================== -->
+<div id="view-student" class="hidden min-h-screen bg-slate-100">
+  <header class="bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div id="stu-avatar" class="w-10 h-10 rounded-xl overflow-hidden bg-slate-200 flex items-center justify-center font-bold"></div>
+      <div>
+        <h2 id="stu-exam-title" class="text-sm font-bold text-slate-900">Ujian</h2>
+        <p id="stu-identity" class="text-xs text-slate-500">-</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-3">
+      <span id="stu-timer" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white font-mono text-xs font-bold tabular-nums">00:00</span>
+      <button onclick="submitStudentExam(true)" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Selesai & Kumpulkan</button>
+      <button onclick="logout()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold">Keluar</button>
+    </div>
+  </header>
+  <main id="stu-body" class="max-w-5xl mx-auto p-6 space-y-4"></main>
+</div>
+
+<!-- ==================== 3. ADMIN / GURU SHELL ==================== -->
+<div id="view-admin" class="hidden min-h-screen flex bg-slate-50">
+  <!-- Sidebar -->
+  <aside class="w-64 bg-slate-900 text-slate-200 flex flex-col shrink-0 h-screen sticky top-0">
+    <div class="p-4 border-b border-slate-800 flex items-center gap-2.5">
+      <img src="<?= cfg.app_logo || '' ?>" alt="Logo" class="w-9 h-9 rounded-xl bg-white object-cover">
+      <div class="min-w-0">
+        <p class="text-xs font-extrabold text-white truncate"><?= cfg.app_name || 'SISTA ROMBEL' ?></p>
+        <p id="adm-role-label" class="text-[10px] text-slate-400">Admin</p>
+      </div>
+    </div>
+    <nav id="sidebar-nav" class="flex-1 overflow-y-auto px-3 py-4 space-y-4 text-xs"></nav>
+    <div class="p-3 border-t border-slate-800 flex items-center justify-between">
+      <span id="adm-name-label" class="text-xs font-semibold truncate">User</span>
+      <button onclick="logout()" class="p-2 rounded-lg text-slate-400 hover:text-rose-300" title="Keluar">
+        <i class="fa-solid fa-right-from-bracket"></i>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 p-6 overflow-x-hidden">
+    <div id="main-panel" class="max-w-7xl mx-auto space-y-5"></div>
+  </main>
+</div>
+
+<script>
+/* ===========================================================
+   GLOBAL STATE & GAS RPC PROMISE WRAPPER
+   =========================================================== */
+let SESSION = { userID: '', token: '', role: '', username: '', userClass: '', photoUrl: '', examData: null };
+let DROPDOWNS = { classes: [], subjects: [] };
+let ACTIVE_TAB = 'dashboard';
+let CURRENT_RESULTS = { recapCounts: {}, rows: [] };
+let CURRENT_RECAP_CARD = 'Semua';
+
+const DATA_MASTER_KEYS = [
+  'SISWA','BERKAS_SISWA','ORANG_TUA','TAHUN_AJARAN','SEMESTER',
+  'JENJANG','KELAS','MATA PELAJARAN','JENIS_UJIAN','BERKAS_RAPOR',
+  'MATERI_DIGITAL','MASTER_SILABUS','BIAYA'
+];
+
+const SIDEBAR_MODULES = [
+  { group: 'Kesiswaan & Mutasi', keys: ['ULANG TAHUN','YATIM_PIATU','REKAP_SISWA_KELURAHAN','PRESTASI_SISWA','KENAIKAN_KELAS','KELULUSAN','ALUMNI','ABSENSI'] },
+  { group: 'Akademik & Rapor', keys: ['TUGAS','PENGUMPULAN_TUGAS','NILAI TUGAS','RAPOR'] },
+  { group: 'Keuangan Sekolah', keys: ['TAGIHAN','PEMBAYARAN','INVOICE','TABUNGAN','KAS','PENGELUARAN','PENDAPATAN','BERKAS_KEUANGAN'] }
+];
+
+function gasCall(fnName, ...args) {
+  return new Promise((resolve, reject) => {
+    google.script.run
+      .withSuccessHandler(resolve)
+      .withFailureHandler(err => reject(err))
+      [fnName](...args);
+  });
+}
+
+function avatarHtml(name, photoUrl) {
+  const init = (name || 'S').split(/\s+/).slice(0,2).map(w => (w[0]||'').toUpperCase()).join('');
+  if (photoUrl) {
+    return `<img src="${photoUrl}" alt="${name}" referrerpolicy="no-referrer" class="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0">`;
+  }
+  return `<div class="w-10 h-10 rounded-xl bg-blue-100 text-blue-900 font-bold text-xs flex items-center justify-center border border-slate-200 shrink-0">${init}</div>`;
+}
+
+/* ===========================================================
+   AUTH & NAVIGATION
+   =========================================================== */
+async function handleLogin(e) {
+  e.preventDefault();
+  const uid = document.getElementById('login-uid').value.trim();
+  const pass = document.getElementById('login-pass').value;
+  const isAdmin = document.getElementById('login-is-admin').checked;
+  const pin = document.getElementById('login-pin').value.trim();
+
+  const btn = document.getElementById('btn-login');
+  btn.disabled = true; btn.innerText = 'Memverifikasi...';
+  try {
+    const res = await gasCall('loginUser', uid, pass, pin, isAdmin);
+    if (!res.success) {
+      Swal.fire('Gagal Masuk', res.message || 'Cek kembali kredensial Anda.', 'error');
+      return;
+    }
+    SESSION = {
+      userID: res.userID, token: res.token, role: res.role,
+      username: res.username, userClass: res.userClass,
+      photoUrl: res.photoUrl, examData: res.examData,
+      viewResultsOnly: res.viewResultsOnly, showExamResult: res.showExamResult
+    };
+    document.getElementById('view-login').classList.add('hidden');
+
+    if (res.role === 'Siswa') {
+      initStudentView();
+    } else {
+      DROPDOWNS = await gasCall('getMasterDropdowns');
+      document.getElementById('view-admin').classList.remove('hidden');
+      document.getElementById('adm-role-label').innerText = res.role;
+      document.getElementById('adm-name-label').innerText = res.username;
+      buildSidebar();
+      openTab('dashboard');
+    }
+  } catch (err) {
+    Swal.fire('Error', err.message || String(err), 'error');
+  } finally {
+    btn.disabled = false; btn.innerText = 'Masuk ke Sistem';
+  }
+}
+
+function logout() {
+  location.reload();
+}
+
+function buildSidebar() {
+  const isAdmin = SESSION.role === 'Admin';
+  let html = `
+    <div>
+      <p class="px-2 mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">CBT & Ujian</p>
+      ${navBtn('dashboard', 'fa-gauge', 'Dashboard')}
+      ${navBtn('jadwal', 'fa-calendar-days', 'Jadwal Ujian')}
+      ${navBtn('bank_soal', 'fa-book-open', 'Bank Soal')}
+      ${navBtn('hasil', 'fa-chart-column', 'Laporan & Nilai')}
+      ${navBtn('koreksi_esai', 'fa-pen-to-square', 'Koreksi Esai Saja')}
+      ${navBtn('users', 'fa-users', 'Data Pengguna')}
+      ${navBtn('monitor', 'fa-desktop', 'Monitor Ujian')}
+      ${isAdmin ? navBtn('config', 'fa-gear', 'Konfigurasi & Setup') : ''}
+    </div>`;
+
+  if (isAdmin) {
+    html += `
+      <div>
+        <p class="px-2 mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Basis Data</p>
+        ${navBtn('data_master', 'fa-database', 'DATA MASTER (13 Tabel)')}
+      </div>`;
+    SIDEBAR_MODULES.forEach(grp => {
+      html += `<div><p class="px-2 mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">${grp.group}</p>`;
+      grp.keys.forEach(k => {
+        html += navBtn('mod:' + k, 'fa-folder-open', k);
+      });
+      html += `</div>`;
+    });
+  }
+  document.getElementById('sidebar-nav').innerHTML = html;
+}
+
+function navBtn(id, icon, label) {
+  const active = ACTIVE_TAB === id ? 'bg-blue-700 text-white font-semibold' : 'text-slate-300 hover:bg-slate-800';
+  return `<button onclick="openTab('${id}')" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left ${active}">
+    <i class="fa-solid ${icon} w-4 text-center"></i><span class="truncate">${label}</span></button>`;
+}
+
+function openTab(tab) {
+  ACTIVE_TAB = tab;
+  buildSidebar();
+  if (tab === 'dashboard') return renderDashboard();
+  if (tab === 'jadwal') return renderJadwal();
+  if (tab === 'bank_soal') return renderBankSoal();
+  if (tab === 'hasil') return renderResults(false);
+  if (tab === 'koreksi_esai') return renderResults(true);
+  if (tab === 'users') return renderUsers();
+  if (tab === 'monitor') return renderMonitor();
+  if (tab === 'config') return renderConfig();
+  if (tab === 'data_master') return renderDataMaster('SISWA');
+  if (tab.startsWith('mod:')) return renderGenericSheet(tab.slice(4));
+}
+
+/* ===========================================================
+   DASHBOARD
+   =========================================================== */
+async function renderDashboard() {
+  const panel = document.getElementById('main-panel');
+  panel.innerHTML = `<div class="p-6 bg-white rounded-2xl border border-slate-200">Memuat ringkasan...</div>`;
+  const [users, exams] = await Promise.all([
+    gasCall('getAllUsers', SESSION.userID, SESSION.token),
+    gasCall('getExamList', SESSION.userID, SESSION.token)
+  ]);
+  const students = users.filter(u => u.role === 'Siswa');
+  panel.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-xl font-bold">Dashboard ${SESSION.role}</h1>
+        <p class="text-sm text-slate-500">Selamat datang, ${SESSION.username}</p>
+      </div>
+      <button onclick="openTab('hasil')" class="px-4 py-2 bg-blue-700 text-white text-xs font-semibold rounded-xl">Buka Laporan & Nilai</button>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div class="bg-white p-5 rounded-2xl border border-slate-200"><p class="text-xs text-slate-500 font-semibold">Total Siswa</p><p class="text-2xl font-extrabold mt-1">${students.length}</p></div>
+      <div class="bg-white p-5 rounded-2xl border border-slate-200"><p class="text-xs text-slate-500 font-semibold">Total Jadwal Ujian</p><p class="text-2xl font-extrabold mt-1">${exams.length}</p></div>
+      <div class="bg-white p-5 rounded-2xl border border-slate-200"><p class="text-xs text-slate-500 font-semibold">Ujian Aktif</p><p class="text-2xl font-extrabold text-emerald-700 mt-1">${exams.filter(e=>e.status==='Aktif').length}</p></div>
+    </div>`;
+}
+
+/* ===========================================================
+   JADWAL UJIAN (FILTER KELAS + SEMUA)
+   =========================================================== */
+let JADWAL_CACHE = [];
+async function renderJadwal() {
+  JADWAL_CACHE = await gasCall('getExamList', SESSION.userID, SESSION.token);
+  const panel = document.getElementById('main-panel');
+  panel.innerHTML = `
+    <div class="flex justify-between items-center">
+      <h1 class="text-xl font-bold">Jadwal Ujian</h1>
+      <button onclick="promptExamModal()" class="px-4 py-2 bg-blue-700 text-white text-xs font-semibold rounded-xl">+ Tambah Jadwal</button>
+    </div>
+    <div class="bg-white p-4 rounded-2xl border border-slate-200 flex gap-3 items-center text-xs">
+      <span class="font-semibold text-slate-600">Filter Kelas:</span>
+      <select id="jadwal-filter-cls" onchange="paintJadwalTable()" class="px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 font-semibold">
+        <option value="Semua">Semua Kelas</option>
+        ${DROPDOWNS.classes.map(c => `<option value="${c}">${c}</option>`).join('')}
+      </select>
+    </div>
+    <div id="jadwal-table-wrap" class="bg-white rounded-2xl border border-slate-200 overflow-x-auto"></div>`;
+  paintJadwalTable();
+}
+
+function paintJadwalTable() {
+  const cls = document.getElementById('jadwal-filter-cls').value;
+  const rows = JADWAL_CACHE.filter(e => cls === 'Semua' || e.class.toLowerCase().includes(cls.toLowerCase()));
+  document.getElementById('jadwal-table-wrap').innerHTML = `
+    <table class="w-full text-left text-xs">
+      <thead class="bg-slate-50 border-b border-slate-200"><tr>
+        <th class="p-3">Mapel</th><th class="p-3">Kelas</th><th class="p-3">Durasi</th><th class="p-3">PIN</th><th class="p-3">Status</th><th class="p-3 text-right">Aksi</th>
+      </tr></thead>
+      <tbody class="divide-y divide-slate-100">${rows.map(ex => `
+        <tr>
+          <td class="p-3 font-bold">${ex.subject}</td>
+          <td class="p-3">${ex.class}</td>
+          <td class="p-3 font-mono">${ex.duration} mnt</td>
+          <td class="p-3 font-mono font-bold text-blue-700">${ex.pin}</td>
+          <td class="p-3">${ex.status}</td>
+          <td class="p-3 text-right">
+            <button onclick="deleteExamItem('${ex.id}')" class="text-rose-600 font-semibold">Hapus</button>
+          </td>
+        </tr>`).join('')}</tbody>
+    </table>`;
+}
+
+async function promptExamModal() {
+  const { value: formValues } = await Swal.fire({
+    title: 'Tambah Jadwal Ujian',
+    html: `
+      <input id="sw-sub" class="swal2-input" placeholder="Mata Pelajaran" value="${DROPDOWNS.subjects[0] || ''}">
+      <input id="sw-cls" class="swal2-input" placeholder="Kelas (pisahkan koma)" value="${DROPDOWNS.classes[0] || ''}">
+      <input id="sw-pin" class="swal2-input" placeholder="PIN Ujian" value="12345">
+      <input id="sw-dur" type="number" class="swal2-input" placeholder="Durasi (menit)" value="60">`,
+    focusConfirm: false,
+    showCancelButton: true,
+    preConfirm: () => ({
+      subject: document.getElementById('sw-sub').value,
+      class: document.getElementById('sw-cls').value,
+      pin: document.getElementById('sw-pin').value,
+      duration: Number(document.getElementById('sw-dur').value) || 60,
+      status: 'Aktif'
+    })
+  });
+  if (formValues) {
+    await gasCall('saveExamRecord', formValues, SESSION.userID, SESSION.token);
+    DROPDOWNS = await gasCall('getMasterDropdowns');
+    renderJadwal();
+  }
+}
+
+async function deleteExamItem(id) {
+  await gasCall('deleteExamRecord', id, SESSION.userID, SESSION.token);
+  renderJadwal();
+}
+
+/* ===========================================================
+   BANK SOAL (FILTER MAPEL, FILTER KELAS, SEMUA)
+   =========================================================== */
+async function renderBankSoal() {
+  const panel = document.getElementById('main-panel');
+  panel.innerHTML = `
+    <div class="flex justify-between items-center">
+      <h1 class="text-xl font-bold">Bank Soal (Filter Mapel & Kelas)</h1>
+      <button onclick="promptAddQuestion()" class="px-4 py-2 bg-blue-700 text-white text-xs font-semibold rounded-xl">+ Tambah Soal</button>
+    </div>
+    <div class="bg-white p-4 rounded-2xl border border-slate-200 flex flex-wrap gap-3 text-xs items-center">
+      <select id="bs-mapel" onchange="loadBankSoalRows()" class="px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 font-semibold">
+        <option value="Semua">Semua Mata Pelajaran</option>
+        ${DROPDOWNS.subjects.map(s => `<option value="${s}">${s}</option>`).join('')}
+      </select>
+      <select id="bs-kelas" onchange="loadBankSoalRows()" class="px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 font-semibold">
+        <option value="Semua">Semua Kelas</option>
+        ${DROPDOWNS.classes.map(c => `<option value="${c}">${c}</option>`).join('')}
+      </select>
+    </div>
+    <div id="bs-table-wrap" class="bg-white rounded-2xl border border-slate-200 overflow-x-auto"></div>`;
+  loadBankSoalRows();
+}
+
+async function loadBankSoalRows() {
+  const sub = document.getElementById('bs-mapel').value;
+  const cls = document.getElementById('bs-kelas').value;
+  const rows = await gasCall('getQuestionsFiltered', sub, cls, 'Semua', SESSION.userID, SESSION.token);
+  document.getElementById('bs-table-wrap').innerHTML = `
+    <table class="w-full text-left text-xs">
+      <thead class="bg-slate-50 border-b border-slate-200"><tr>
+        <th class="p-3">No</th><th class="p-3">Mapel & Kelas</th><th class="p-3">Tipe</th><th class="p-3">Pertanyaan</th><th class="p-3">Kunci</th><th class="p-3">Bobot</th><th class="p-3 text-right">Aksi</th>
+      </tr></thead>
+      <tbody class="divide-y divide-slate-100">${rows.map((q, i) => `
+        <tr>
+          <td class="p-3 font-mono">${i+1}</td>
+          <td class="p-3"><b>${q.subject}</b><br><span class="text-slate-500">${q.examClass}</span></td>
+          <td class="p-3 font-mono font-bold text-blue-700">${q.type}</td>
+          <td class="p-3 max-w-md">${q.content}</td>
+          <td class="p-3 font-mono">${q.key}</td>
+          <td class="p-3 font-mono font-bold">${q.point}</td>
+          <td class="p-3 text-right"><button onclick="delQuestion('${q.id}')" class="text-rose-600 font-semibold">Hapus</button></td>
+        </tr>`).join('')}</tbody>
+    </table>`;
+}
+
+async function promptAddQuestion() {
+  const exams = await gasCall('getExamList', SESSION.userID, SESSION.token);
+  if (!exams.length) return Swal.fire('Info', 'Buat jadwal ujian terlebih dahulu.', 'info');
+  const { value: fv } = await Swal.fire({
+    title: 'Tambah Butir Soal',
+    html: `
+      <select id="q-exam" class="swal2-input">${exams.map(e=>`<option value="${e.id}">${e.subject} (${e.class})</option>`).join('')}</select>
+      <select id="q-type" class="swal2-input"><option value="PG">PG</option><option value="Esai">Esai</option></select>
+      <textarea id="q-txt" class="swal2-textarea" placeholder="Naskah pertanyaan..."></textarea>
+      <input id="q-opts" class="swal2-input" placeholder="Opsi pisah koma (untuk PG)">
+      <input id="q-key" class="swal2-input" placeholder="Kunci (A/B/C/D atau Rubrik)">
+      <input id="q-pts" type="number" class="swal2-input" value="10">`,
+    showCancelButton: true,
+    preConfirm: () => ({
+      examId: document.getElementById('q-exam').value,
+      type: document.getElementById('q-type').value,
+      content: document.getElementById('q-txt').value,
+      options: document.getElementById('q-opts').value.split(',').map(s=>s.trim()).filter(Boolean),
+      key: document.getElementById('q-key').value,
+      point: Number(document.getElementById('q-pts').value) || 10,
+      isRequired: true
+    })
+  });
+  if (fv && fv.content) {
+    await gasCall('saveQuestionRecord', fv, SESSION.userID, SESSION.token);
+    loadBankSoalRows();
+  }
+}
+
+async function delQuestion(id) {
+  await gasCall('deleteQuestionRecord', id, SESSION.userID, SESSION.token);
+  loadBankSoalRows();
+}
+
+/* ===========================================================
+   LAPORAN & NILAI + KARTU REKAP + EKSPOR TERFILTER + KOREKSI ESAI SAJA
+   =========================================================== */
+async function renderResults(essayOnlyMode) {
+  const panel = document.getElementById('main-panel');
+  panel.innerHTML = `
+    <div class="flex flex-wrap justify-between items-center gap-3">
+      <div>
+        <h1 class="text-xl font-bold">${essayOnlyMode ? 'Koreksi Esai Saja (Dengan Foto Siswa)' : 'Laporan, Hasil & Nilai Ujian'}</h1>
+        <p class="text-xs text-slate-500">Filter Mata Pelajaran & Kelas (atau Semua), klik kartu rekap, dan ekspor sesuai filter.</p>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="renderResults(false)" class="px-3 py-1.5 text-xs font-semibold rounded-xl ${!essayOnlyMode ? 'bg-blue-700 text-white' : 'bg-white border border-slate-200'}">Laporan & Nilai</button>
+        <button onclick="renderResults(true)" class="px-3 py-1.5 text-xs font-semibold rounded-xl ${essayOnlyMode ? 'bg-blue-700 text-white' : 'bg-white border border-slate-200'}">Koreksi Esai Saja</button>
+      </div>
+    </div>
+
+    <div class="bg-white p-4 rounded-2xl border border-slate-200 flex flex-wrap gap-3 text-xs items-center">
+      <span class="font-semibold text-slate-600">Mata Pelajaran:</span>
+      <select id="res-mapel" onchange="loadFilteredResults(${essayOnlyMode})" class="px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 font-semibold">
+        <option value="Semua">Semua Mata Pelajaran</option>
+        ${DROPDOWNS.subjects.map(s => `<option value="${s}">${s}</option>`).join('')}
+      </select>
+      <span class="font-semibold text-slate-600">Kelas:</span>
+      <select id="res-kelas" onchange="loadFilteredResults(${essayOnlyMode})" class="px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 font-semibold">
+        <option value="Semua">Semua Kelas</option>
+        ${DROPDOWNS.classes.map(c => `<option value="${c}">${c}</option>`).join('')}
+      </select>
+    </div>
+
+    ${!essayOnlyMode ? `
+      <div id="recap-cards" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 flex flex-wrap gap-2 justify-end text-xs">
+        <button onclick="exportResExcel()" class="px-3 py-2 rounded-xl border border-slate-200 font-semibold hover:bg-emerald-50">Download Rekap Excel (Terfilter)</button>
+        <button onclick="exportResPdf()" class="px-3 py-2 rounded-xl border border-slate-200 font-semibold hover:bg-rose-50">Download Rekap PDF (Terfilter)</button>
+        <button onclick="exportAnsExcel()" class="px-3 py-2 rounded-xl bg-blue-700 text-white font-semibold hover:bg-blue-800">Download Jawaban Excel (Terfilter)</button>
+      </div>
+    ` : ''}
+
+    <div id="results-content" class="space-y-3"></div>`;
+
+  CURRENT_RECAP_CARD = 'Semua';
+  await loadFilteredResults(essayOnlyMode);
+}
+
+async function loadFilteredResults(essayOnlyMode) {
+  const sub = document.getElementById('res-mapel').value;
+  const cls = document.getElementById('res-kelas').value;
+  const res = await gasCall('getFilteredExamResults', sub, cls, essayOnlyMode ? 'Semua' : CURRENT_RECAP_CARD, SESSION.userID, SESSION.token);
+  CURRENT_RESULTS = res;
+
+  if (!essayOnlyMode) {
+    const c = res.recapCounts;
+    const cards = [
+      { key: 'Semua', label: 'Semua Peserta', count: c.semua },
+      { key: 'Selesai', label: 'Selesai', count: c.selesai },
+      { key: 'Belum', label: 'Belum', count: c.belum },
+      { key: 'PerluKoreksi', label: 'Perlu Koreksi Esai', count: c.perluKoreksi }
+    ];
+    document.getElementById('recap-cards').innerHTML = cards.map(card => {
+      const act = CURRENT_RECAP_CARD === card.key;
+      return `<button onclick="CURRENT_RECAP_CARD='${card.key}'; loadFilteredResults(false)"
+        class="text-left p-4 rounded-2xl border ${act ? 'bg-slate-900 text-white border-slate-900' : 'bg-white border-slate-200'}">
+        <p class="text-xs font-semibold ${act ? 'text-slate-300' : 'text-slate-500'}">${card.label}</p>
+        <p class="text-2xl font-extrabold font-mono mt-1">${card.count}</p>
+      </button>`;
+    }).join('');
+
+    document.getElementById('results-content').innerHTML = `
+      <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-50 border-b border-slate-200"><tr>
+            <th class="p-3">No</th><th class="p-3">Foto & Siswa</th><th class="p-3">Kelas</th><th class="p-3">Mapel</th><th class="p-3">Status</th><th class="p-3">Nilai</th>
+          </tr></thead>
+          <tbody class="divide-y divide-slate-100">${res.rows.map((r, i) => `
+            <tr>
+              <td class="p-3 font-mono">${i+1}</td>
+              <td class="p-3 flex items-center gap-2.5">${avatarHtml(r.studentName, r.photoUrl)}<div><b>${r.studentName}</b><br><span class="text-slate-500 font-mono">${r.studentId}</span></div></td>
+              <td class="p-3">${r.studentClass}</td>
+              <td class="p-3 font-semibold">${r.subject}</td>
+              <td class="p-3">${r.statusLabel}</td>
+              <td class="p-3 font-mono font-extrabold text-sm">${r.finalScore}</td>
+            </tr>`).join('')}</tbody>
+        </table>
+      </div>`;
+  } else {
+    const essayRows = res.rows.filter(r => r.recapStatus === 'Selesai' && r.hasEssay);
+    if (!essayRows.length) {
+      document.getElementById('results-content').innerHTML = `<div class="bg-white p-8 rounded-2xl border border-slate-200 text-center text-xs text-slate-500">Tidak ada lembar esai selesai pada filter ini.</div>`;
+      return;
+    }
+    document.getElementById('results-content').innerHTML = essayRows.map(r => {
+      const esQs = r.details.filter(d => d.type === 'Esai');
+      return `<div class="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+        <div class="flex flex-wrap justify-between items-center gap-3 pb-3 border-b border-slate-100">
+          <div class="flex items-center gap-3">${avatarHtml(r.studentName, r.photoUrl)}<div><p class="text-sm font-bold">${r.studentName}</p><p class="text-xs text-slate-500">${r.studentClass} · ${r.subject}</p></div></div>
+          <button onclick="saveRowEssay('${r.responseId}', [${esQs.map(q=>`'${q.id}'`).join(',')}])" class="px-4 py-2 bg-blue-700 text-white text-xs font-semibold rounded-xl">Simpan & Hitung Ulang (Nilai: ${r.finalScore})</button>
+        </div>
+        ${esQs.map(q => `<div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs grid sm:grid-cols-12 gap-3 items-center">
+          <div class="sm:col-span-9"><p class="font-bold">${q.question}</p><p class="mt-1 bg-white p-2 rounded-lg border border-slate-200">Jawaban: ${q.studentAnsDisplay}</p></div>
+          <div class="sm:col-span-3"><label class="font-semibold block mb-1">Skor (Maks ${q.maxPoint})</label>
+          <input id="es-${r.responseId}-${q.id}" type="number" min="0" max="${q.maxPoint}" value="${q.point}" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono font-bold"></div>
+        </div>`).join('')}
+      </div>`;
+    }).join('');
+  }
+}
+
+async function saveRowEssay(respId, qIds) {
+  const scores = {};
+  let total = 0;
+  qIds.forEach(qid => {
+    const v = Number(document.getElementById(`es-${respId}-${qid}`).value) || 0;
+    scores[qid] = v;
+    total += v;
+  });
+  const res = await gasCall('saveEssayScores', respId, scores, total, SESSION.userID, SESSION.token);
+  if (res.success) {
+    Swal.fire('Tersimpan', `Nilai akhir diperbarui menjadi ${res.finalScore}`, 'success');
+    loadFilteredResults(true);
+  }
+}
+
+function exportResExcel() {
+  const rows = CURRENT_RESULTS.rows.map((r, i) => ({
+    No: i + 1, UserID: r.studentId, NISN: r.nisn, Nama: r.studentName,
+    Kelas: r.studentClass, Mapel: r.subject, Status: r.statusLabel,
+    WaktuSubmit: r.submitTime, Nilai: r.finalScore
+  }));
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Rekap Nilai');
+  XLSX.writeFile(wb, `Rekap_Nilai_${document.getElementById('res-kelas').value}.xlsx`);
+}
+
+function exportResPdf() {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF('landscape');
+  doc.text(`Laporan Nilai (${document.getElementById('res-mapel').value} - ${document.getElementById('res-kelas').value})`, 14, 15);
+  doc.autoTable({
+    startY: 22,
+    head: [['No','ID','Nama Siswa','Kelas','Mapel','Status','Nilai']],
+    body: CURRENT_RESULTS.rows.map((r, i) => [i+1, r.studentId, r.studentName, r.studentClass, r.subject, r.statusLabel, r.finalScore])
+  });
+  doc.save(`Laporan_Nilai_${document.getElementById('res-kelas').value}.pdf`);
+}
+
+function exportAnsExcel() {
+  const rows = [];
+  let no = 1;
+  CURRENT_RESULTS.rows.forEach(r => {
+    (r.details || []).forEach(d => {
+      rows.push({
+        No: no++, UserID: r.studentId, NamaSiswa: r.studentName, Kelas: r.studentClass,
+        Mapel: r.subject, NoSoal: d.no, Tipe: d.type, Pertanyaan: d.question,
+        JawabanSiswa: d.studentAnsDisplay, Kunci: d.keyDisplay, Poin: d.point, Status: d.statusText
+      });
+    });
+  });
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Jawaban Terfilter');
+  XLSX.writeFile(wb, `Jawaban_Siswa_${document.getElementById('res-kelas').value}.xlsx`);
+}
+
+/* ===========================================================
+   USERS & MONITOR (DENGAN FOTO SISWA)
+   =========================================================== */
+async function renderUsers() {
+  const users = await gasCall('getAllUsers', SESSION.userID, SESSION.token);
+  document.getElementById('main-panel').innerHTML = `
+    <h1 class="text-xl font-bold">Data Pengguna (Dengan Foto Siswa)</h1>
+    <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+      <table class="w-full text-left text-xs">
+        <thead class="bg-slate-50 border-b border-slate-200"><tr>
+          <th class="p-3">Foto & Nama</th><th class="p-3">ID / NISN</th><th class="p-3">Role</th><th class="p-3">Kelas</th><th class="p-3">Status</th>
+        </tr></thead>
+        <tbody class="divide-y divide-slate-100">${users.map(u => `
+          <tr>
+            <td class="p-3 flex items-center gap-2.5">${avatarHtml(u.name, u.photoUrl)}<b>${u.name}</b></td>
+            <td class="p-3 font-mono">${u.id} ${u.nisn ? '· ' + u.nisn : ''}</td>
+            <td class="p-3">${u.role}</td>
+            <td class="p-3">${u.class}</td>
+            <td class="p-3">${u.isActive ? 'Aktif' : 'Non-Aktif'}</td>
+          </tr>`).join('')}</tbody>
+      </table>
+    </div>`;
+}
+
+async function renderMonitor() {
+  const res = await gasCall('getExamMonitorData', SESSION.userID, SESSION.token);
+  document.getElementById('main-panel').innerHTML = `
+    <h1 class="text-xl font-bold">Monitor Ujian Live (Dengan Foto Siswa)</h1>
+    <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+      <table class="w-full text-left text-xs">
+        <thead class="bg-slate-50 border-b border-slate-200"><tr>
+          <th class="p-3">Foto & Siswa</th><th class="p-3">Kelas</th><th class="p-3">Mapel</th><th class="p-3">Status</th><th class="p-3">Nilai</th><th class="p-3 text-right">Aksi</th>
+        </tr></thead>
+        <tbody class="divide-y divide-slate-100">${res.rows.map(r => `
+          <tr>
+            <td class="p-3 flex items-center gap-2.5">${avatarHtml(r.nama, r.photoUrl)}<div><b>${r.nama}</b><br><span class="text-slate-500 font-mono">${r.studentId}</span></div></td>
+            <td class="p-3">${r.kelas}</td>
+            <td class="p-3">${r.subject}</td>
+            <td class="p-3 font-semibold">${r.statusCategory}</td>
+            <td class="p-3 font-mono font-bold">${r.score}</td>
+            <td class="p-3 text-right">${r.responseId ? `<button onclick="gasCall('unlockOrResetResponse','unlock','${r.responseId}',SESSION.userID,SESSION.token).then(()=>renderMonitor())" class="text-amber-700 font-semibold mr-2">Unlock</button><button onclick="gasCall('unlockOrResetResponse','reset','${r.responseId}',SESSION.userID,SESSION.token).then(()=>renderMonitor())" class="text-rose-700 font-semibold">Reset</button>` : '—'}</td>
+          </tr>`).join('')}</tbody>
+      </table>
+    </div>`;
+}
+
+/* ===========================================================
+   DATA MASTER (13 TABEL) & 20 MODUL SIDEBAR
+   =========================================================== */
+async function renderDataMaster(selectedKey) {
+  const panel = document.getElementById('main-panel');
+  panel.innerHTML = `
+    <h1 class="text-xl font-bold">Data Master (13 Tabel Induk)</h1>
+    <div class="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div>
+        <p class="font-bold text-slate-900">Import &amp; Backup Massal Sekaligus (1 File Excel Multi-Sheet)</p>
+        <p class="text-slate-600 mt-0.5">Isi banyak sheet (SISWA, KELAS, MATA PELAJARAN, TAGIHAN, dll) dalam 1 file .xlsx lalu upload sekaligus.</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="downloadAllGasTemplate()" class="px-3 py-2 rounded-xl bg-white border border-slate-300 font-semibold text-slate-800 hover:bg-slate-50">Template 1 Workbook</button>
+        <button onclick="backupAllGasExcel()" class="px-3 py-2 rounded-xl bg-white border border-slate-300 font-semibold text-slate-800 hover:bg-slate-50">Backup Semua Sheet</button>
+        <label class="px-3.5 py-2 rounded-xl bg-blue-700 text-white font-semibold cursor-pointer hover:bg-blue-800">Upload 1 File Multi-Sheet
+          <input type="file" accept=".xlsx,.xls" onchange="handleBulkGasUpload(event)" class="hidden">
+        </label>
+      </div>
+    </div>
+    <div class="flex flex-wrap gap-1.5 bg-white p-2 rounded-2xl border border-slate-200">
+      ${DATA_MASTER_KEYS.map(k => `<button onclick="renderDataMaster('${k}')" class="px-3 py-1.5 text-xs font-semibold rounded-xl ${selectedKey===k?'bg-blue-700 text-white':'bg-slate-100 text-slate-700'}">${k}</button>`).join('')}
+    </div>
+    <div id="generic-sheet-wrap"></div>`;
+  loadGenericTable(selectedKey, 'generic-sheet-wrap');
+}
+
+async function downloadAllGasTemplate() {
+  Swal.fire({ title: 'Menyiapkan Template...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+  try {
+    const res = await gasCall('exportAllSheetsBundle', SESSION.userID, SESSION.token);
+    const wb = XLSX.utils.book_new();
+    (res.order || []).forEach(key => {
+      const cols = (res.sheetsData[key] && res.sheetsData[key].columns) || [];
+      const emptyRow = {};
+      cols.forEach(c => { emptyRow[c] = ''; });
+      const ws = XLSX.utils.json_to_sheet([emptyRow], { header: cols });
+      XLSX.utils.book_append_sheet(wb, ws, key.slice(0, 31));
+    });
+    XLSX.writeFile(wb, 'Template_Semua_Data_SISTA_ROMBEL.xlsx');
+    Swal.close();
+  } catch (err) {
+    Swal.fire('Gagal', err.message || String(err), 'error');
+  }
+}
+
+async function backupAllGasExcel() {
+  Swal.fire({ title: 'Mengambil Semua Sheet...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+  try {
+    const res = await gasCall('exportAllSheetsBundle', SESSION.userID, SESSION.token);
+    const wb = XLSX.utils.book_new();
+    (res.order || []).forEach(key => {
+      const entry = res.sheetsData[key] || { columns: [], rows: [] };
+      const dataRows = entry.rows.length > 0 ? entry.rows : [Object.fromEntries(entry.columns.map(c => [c, '']))];
+      const ws = XLSX.utils.json_to_sheet(dataRows, { header: entry.columns });
+      XLSX.utils.book_append_sheet(wb, ws, key.slice(0, 31));
+    });
+    XLSX.writeFile(wb, `Backup_Semua_Data_${new Date().toISOString().slice(0,10)}.xlsx`);
+    Swal.close();
+  } catch (err) {
+    Swal.fire('Gagal', err.message || String(err), 'error');
+  }
+}
+
+async function handleBulkGasUpload(e) {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: 'array' });
+    const knownKeys = [
+      ...DATA_MASTER_KEYS,
+      ...SIDEBAR_MODULES.flatMap(g => g.keys).filter(k => k !== 'ULANG TAHUN'),
+      'Users'
+    ];
+    const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const keyMap = {};
+    knownKeys.forEach(k => { keyMap[norm(k)] = k; keyMap[norm(k.slice(0, 31))] = k; });
+
+    const matched = [];
+    wb.SheetNames.forEach(tabName => {
+      const targetKey = keyMap[norm(tabName)];
+      if (!targetKey) return;
+      const raw = XLSX.utils.sheet_to_json(wb.Sheets[tabName], { defval: '' })
+        .filter(r => Object.values(r).some(v => String(v ?? '').trim() !== ''));
+      if (raw.length > 0) matched.push({ key: targetKey, rows: raw });
+    });
+
+    if (matched.length === 0) {
+      Swal.fire('Tidak Ada Data Cocok', 'Pastikan nama tab Excel sesuai nama Data Master / Modul (misal: SISWA, KELAS, MATA PELAJARAN).', 'warning');
+      return;
+    }
+
+    const hasSiswa = matched.some(m => m.key === 'SISWA');
+    const summaryHtml = `
+      <div style="text-align:left;font-size:12px;">
+        <p style="margin-bottom:8px;">Ditemukan <b>${matched.length} sheet</b> berisi data siap import:</p>
+        <div style="max-height:180px;overflow:auto;border:1px solid #e2e8f0;border-radius:8px;padding:8px;margin-bottom:10px;">
+          ${matched.map(m => `<div style="display:flex;justify-content:space-between;padding:2px 0;"><span>${m.key}</span><b>${m.rows.length} baris</b></div>`).join('')}
+        </div>
+        ${hasSiswa ? `<label style="display:flex;align-items:center;gap:6px;font-weight:600;"><input id="bulk-sync-siswa" type="checkbox" checked> Otomatis buat/sinkronkan akun login Users dari sheet SISWA (password: 123)</label>` : ''}
+      </div>`;
+
+    const confirmRes = await Swal.fire({
+      title: 'Konfirmasi Import Sekaligus',
+      html: summaryHtml,
+      showCancelButton: true,
+      confirmButtonText: 'Import Semua Sekarang',
+      preConfirm: () => {
+        const cb = document.getElementById('bulk-sync-siswa');
+        return { syncSiswa: cb ? cb.checked : false };
+      }
+    });
+
+    if (!confirmRes.isConfirmed) return;
+    Swal.fire({ title: 'Mengimport Semua Sheet...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    const impRes = await gasCall('importMultiSheetBundle', matched, confirmRes.value.syncSiswa, SESSION.userID, SESSION.token);
+    await Swal.fire('Import Selesai', `${impRes.totalRows} baris diimport ke ${impRes.sheetCount} sheet.${impRes.syncedUsersCount ? ' ' + impRes.syncedUsersCount + ' akun siswa baru disinkronkan ke Users.' : ''}`, 'success');
+    renderDataMaster('SISWA');
+  } catch (err) {
+    Swal.fire('Gagal Import', err.message || String(err), 'error');
+  }
+}
+
+async function renderGenericSheet(sheetName) {
+  document.getElementById('main-panel').innerHTML = `
+    <h1 class="text-xl font-bold">${sheetName}</h1>
+    <div id="generic-sheet-wrap"></div>`;
+  loadGenericTable(sheetName, 'generic-sheet-wrap');
+}
+
+let GEN_STATE = { sheetName: '', columns: [], rows: [] };
+async function loadGenericTable(sheetName, containerId) {
+  const res = await gasCall('getGenericModuleData', sheetName, SESSION.userID, SESSION.token);
+  GEN_STATE = { sheetName, columns: res.columns || [], rows: res.rows || [] };
+  const visCols = GEN_STATE.columns.slice(0, 9);
+  const readOnly = sheetName === 'ULANG TAHUN';
+
+  document.getElementById(containerId).innerHTML = `
+    <div class="bg-white p-4 rounded-2xl border border-slate-200 flex flex-wrap justify-between gap-2 text-xs mb-3">
+      <span class="font-semibold text-slate-600">${GEN_STATE.rows.length} baris · ${GEN_STATE.columns.length} kolom</span>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="downloadGenericTemplate()" class="px-3 py-1.5 rounded-xl border border-slate-200 font-semibold">Template Excel</button>
+        <button onclick="exportGenericData()" class="px-3 py-1.5 rounded-xl border border-slate-200 font-semibold">Download Excel</button>
+        ${!readOnly ? `
+          <label class="px-3 py-1.5 rounded-xl border border-slate-200 font-semibold cursor-pointer">Import Excel<input type="file" accept=".xlsx,.xls" onchange="importGenericFile(event)" class="hidden"></label>
+          <button onclick="openGenericEditor(-1)" class="px-3.5 py-1.5 rounded-xl bg-blue-700 text-white font-semibold">+ Tambah</button>
+        ` : ''}
+      </div>
+    </div>
+    <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+      <table class="w-full text-left text-xs whitespace-nowrap">
+        <thead class="bg-slate-50 border-b border-slate-200"><tr>
+          ${visCols.map(c => `<th class="p-3">${c}</th>`).join('')}
+          ${!readOnly ? '<th class="p-3 text-right">Aksi</th>' : ''}
+        </tr></thead>
+        <tbody class="divide-y divide-slate-100">${GEN_STATE.rows.map((r, idx) => `
+          <tr>
+            ${visCols.map(c => `<td class="p-3">${r[c] ?? ''}</td>`).join('')}
+            ${!readOnly ? `<td class="p-3 text-right">
+              <button onclick="openGenericEditor(${idx})" class="text-blue-700 font-semibold mr-2">Edit</button>
+              <button onclick="delGenericRow('${r[GEN_STATE.columns[0]]}')" class="text-rose-600 font-semibold">Hapus</button>
+            </td>` : ''}
+          </tr>`).join('')}</tbody>
+      </table>
+    </div>`;
+}
+
+function downloadGenericTemplate() {
+  const obj = {};
+  GEN_STATE.columns.forEach(c => { obj[c] = ''; });
+  const ws = XLSX.utils.json_to_sheet([obj], { header: GEN_STATE.columns });
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, GEN_STATE.sheetName.slice(0, 30));
+  XLSX.writeFile(wb, `Template_${GEN_STATE.sheetName}.xlsx`);
+}
+
+function exportGenericData() {
+  const ws = XLSX.utils.json_to_sheet(GEN_STATE.rows, { header: GEN_STATE.columns });
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, GEN_STATE.sheetName.slice(0, 30));
+  XLSX.writeFile(wb, `${GEN_STATE.sheetName}.xlsx`);
+}
+
+async function importGenericFile(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const buf = await file.arrayBuffer();
+  const wb = XLSX.read(buf, { type: 'array' });
+  const raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+  await gasCall('importGenericModuleRows', GEN_STATE.sheetName, raw, SESSION.userID, SESSION.token);
+  loadGenericTable(GEN_STATE.sheetName, 'generic-sheet-wrap');
+}
+
+async function openGenericEditor(rowIdx) {
+  const existing = rowIdx >= 0 ? GEN_STATE.rows[rowIdx] : {};
+  const originalId = rowIdx >= 0 ? String(existing[GEN_STATE.columns[0]] || '') : '';
+  const inputsHtml = GEN_STATE.columns.map(col => `
+    <div style="text-align:left;margin-bottom:6px;">
+      <label style="font-size:11px;font-weight:700;">${col}</label>
+      <input id="gf-${col}" class="swal2-input" style="margin:2px 0;width:100%;height:34px;font-size:12px;" value="${String(existing[col] ?? '').replace(/"/g, '&quot;')}">
+    </div>`).join('');
+
+  const { value: rec } = await Swal.fire({
+    title: (rowIdx >= 0 ? 'Edit ' : 'Tambah ') + GEN_STATE.sheetName + ` (${GEN_STATE.columns.length} Kolom)`,
+    html: `<div style="max-height:60vh;overflow-y:auto;padding-right:6px;">${inputsHtml}</div>`,
+    width: 720,
+    showCancelButton: true,
+    preConfirm: () => {
+      const out = { ...existing };
+      GEN_STATE.columns.forEach(col => {
+        const el = document.getElementById('gf-' + col);
+        if (el) out[col] = el.value;
+      });
+      return out;
+    }
+  });
+  if (rec) {
+    await gasCall('saveGenericModuleRecord', GEN_STATE.sheetName, rec, originalId, SESSION.userID, SESSION.token);
+    loadGenericTable(GEN_STATE.sheetName, 'generic-sheet-wrap');
+  }
+}
+
+async function delGenericRow(idVal) {
+  await gasCall('deleteGenericModuleRecord', GEN_STATE.sheetName, idVal, SESSION.userID, SESSION.token);
+  loadGenericTable(GEN_STATE.sheetName, 'generic-sheet-wrap');
+}
+
+/* ===========================================================
+   KONFIGURASI & INITIALIZE SHEETS
+   =========================================================== */
+async function renderConfig() {
+  const cfg = (await gasCall('getAppConfig')).data || {};
+  document.getElementById('main-panel').innerHTML = `
+    <h1 class="text-xl font-bold">Konfigurasi & Inisialisasi Spreadsheet</h1>
+    <div class="bg-white p-6 rounded-2xl border border-slate-200 space-y-4 max-w-2xl text-xs">
+      <div class="p-4 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-between">
+        <div><b>Buat / Sinkronkan Semua Sheet Otomatis</b><p class="text-slate-600">Membuat sheet CBT, 13 Data Master (SISWA 99 kolom), dan 20 Modul Sidebar di Spreadsheet.</p></div>
+        <button onclick="gasCall('initializeSheets').then(r=>Swal.fire('Selesai', r.message, 'success'))" class="px-4 py-2 bg-blue-700 text-white font-bold rounded-xl">Jalankan Setup Sheet</button>
+      </div>
+      <input id="cfg-name" class="w-full px-3 py-2 border border-slate-200 rounded-xl" value="${cfg.app_name || ''}" placeholder="Nama Aplikasi">
+      <input id="cfg-sub" class="w-full px-3 py-2 border border-slate-200 rounded-xl" value="${cfg.app_subtitle || ''}" placeholder="Subjudul">
+      <button onclick="gasCall('saveAppConfig',{app_name:document.getElementById('cfg-name').value,app_subtitle:document.getElementById('cfg-sub').value},SESSION.userID,SESSION.token).then(()=>Swal.fire('Tersimpan','','success'))" class="px-4 py-2 bg-emerald-600 text-white font-bold rounded-xl">Simpan Konfigurasi</button>
+    </div>`;
+}
+
+/* ===========================================================
+   STUDENT EXAM RUNNER
+   =========================================================== */
+let STU_QS = [];
+let STU_ANS = {};
+async function initStudentView() {
+  document.getElementById('view-student').classList.remove('hidden');
+  document.getElementById('stu-avatar').innerHTML = avatarHtml(SESSION.username, SESSION.photoUrl);
+  document.getElementById('stu-exam-title').innerText = SESSION.examData.subject;
+  document.getElementById('stu-identity').innerText = `${SESSION.username} (${SESSION.userID}) · ${SESSION.userClass}`;
+
+  const bundle = await gasCall('getStudentExamBundle', SESSION.examData.id, SESSION.userID, SESSION.token);
+  STU_QS = bundle.questions || [];
+  STU_ANS = bundle.savedAnswers || {};
+
+  document.getElementById('stu-body').innerHTML = STU_QS.map((q, idx) => `
+    <div class="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 text-sm">
+      <p class="font-bold text-slate-900">Soal #${idx+1} (${q.type})</p>
+      <p>${q.content}</p>
+      ${q.type === 'PG' ? q.options.map(opt => `
+        <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 cursor-pointer">
+          <input type="radio" name="ans-${q.id}" value="${opt}" ${STU_ANS[q.id]===opt?'checked':''} onchange="STU_ANS['${q.id}']=this.value">
+          <span>${opt}</span>
+        </label>`).join('') : `<textarea class="w-full p-3 border border-slate-200 rounded-xl text-xs" rows="3" onchange="STU_ANS['${q.id}']=this.value">${STU_ANS[q.id]||''}</textarea>`}
+    </div>`).join('');
+}
+
+async function submitStudentExam(isFinal) {
+  const res = await gasCall('submitStudentAnswers', SESSION.examData.id, SESSION.userID, SESSION.token, STU_ANS, isFinal);
+  if (res.success && isFinal) {
+    await Swal.fire('Ujian Selesai', SESSION.showExamResult ? `Nilai Anda: ${res.score}` : 'Jawaban tersimpan.', 'success');
+    logout();
+  }
+}
+</script>
+</body>
+</html>

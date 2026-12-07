@@ -1,0 +1,17 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+.vercel/
+.sista-server-state.json
+data/.session_secret
+data/.admin_session_secret
+data/.admin_auth.json
+data/erp_settings.json
+data/db.json
+*.xlsx
+e-sista/
